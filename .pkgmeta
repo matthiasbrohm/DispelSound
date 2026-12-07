@@ -5,4 +5,7 @@ ignore:
   - tests
   - media
 
-# Ohne eigene CHANGELOG-Datei baut der Packager die Änderungsliste aus den Commit-Nachrichten
+# Änderungsliste für CurseForge und Wago aus CHANGELOG.md (statt aus den Commit-Nachrichten)
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

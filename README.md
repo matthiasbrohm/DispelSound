@@ -15,6 +15,7 @@ WoW Forever runs on the 12.1 engine, and there addons can no longer read auras w
 - Sound for dispellable debuffs on yourself, your party and your raid, each switchable.
 - Debuff types follow the dispel spells your character knows. A paladin with Cleanse gets Magic, Poison and Disease; with only Purify, Poison and Disease. Priest, druid, shaman and mage are detected the same way; every other class can pick the types by hand.
 - 13 built-in sounds, plus every sound other addons share through LibSharedMedia, plus your own file.
+- Learns debuffs that are missing from its list: out of combat it looks at the debuffs on you and your group, and a dispellable one it does not know yet gets the sound from then on.
 - Options in the game's settings window, German and English.
 
 ## Install
@@ -33,12 +34,13 @@ Download the latest ZIP from [Releases](../../releases/latest), unpack it and co
 | `/dsound sound Gong` | Pick a sound by name, file path or file ID |
 | `/dsound ignore 12345` | Leave one debuff (spell ID) out; repeat to undo |
 | `/dsound add 12345` | Add one debuff that is missing from the list |
+| `/dsound learned` | List the debuffs learned in game |
 
 ## Good to know
 
 - Changes only take effect out of combat. Someone who joins the group mid-fight is watched from the end of that fight.
 - The sound means "a dispellable debuff landed", not "in range" or "your dispel is ready".
-- The debuff list (`Data.lua`) comes from the game data of client 1.60.1.70291. A debuff added by a later patch is silent until the list is updated or you add it with `/dsound add`.
+- The debuff list (`Data.lua`) comes from the game data of client 1.60.1.71309. Some debuffs are not marked as dispellable there; DispelSound learns those as soon as it sees one out of combat. One that only ever shows up in combat stays silent until you add it with `/dsound add` (the spell ID is in the tooltip with ElvUI, EllesmereUI or idTip).
 - The game stops an aura sound after five seconds, so keep custom sound files short.
 
 ## Development
@@ -66,6 +68,7 @@ WoW Forever nutzt die 12.1-Engine, und dort dürfen Addons im Kampf keine Auren 
 - Sound bei bannbaren Debuffs auf dir, in der Gruppe und im Schlachtzug, einzeln abschaltbar.
 - Die Debuff-Arten richten sich nach deinen Bannzaubern. Ein Paladin mit Reinigung des Glaubens bekommt Magie, Gift und Krankheit, mit Läutern nur Gift und Krankheit. Priester, Druide, Schamane und Magier werden genauso erkannt; alle anderen Klassen wählen die Arten von Hand.
 - 13 eingebaute Sounds, dazu alle Sounds, die andere Addons über LibSharedMedia bereitstellen, und eigene Dateien.
+- Lernt Debuffs, die in der Liste fehlen: Außerhalb des Kampfes schaut es auf die Debuffs bei dir und deiner Gruppe, und ein bannbarer, den es noch nicht kennt, bekommt ab dann den Sound.
 - Optionen im Einstellungsfenster des Spiels, auf Deutsch und Englisch.
 
 ### Installation
@@ -84,12 +87,13 @@ Die neueste ZIP-Datei unter [Releases](../../releases/latest) herunterladen, ent
 | `/dsound sound Gong` | Sound wählen: Name, Dateipfad oder Datei-ID |
 | `/dsound ignore 12345` | Einen Debuff (Zauber-ID) ausnehmen, nochmal eingeben macht es rückgängig |
 | `/dsound add 12345` | Einen Debuff ergänzen, der in der Liste fehlt |
+| `/dsound learned` | Die im Spiel gelernten Debuffs auflisten |
 
 ### Gut zu wissen
 
 - Änderungen greifen erst außerhalb des Kampfes. Wer mitten im Kampf der Gruppe beitritt, wird ab dem Ende dieses Kampfes beobachtet.
 - Der Sound bedeutet „ein bannbarer Debuff ist gelandet“, nicht „in Reichweite“ oder „dein Bannzauber ist bereit“.
-- Die Debuff-Liste (`Data.lua`) stammt aus den Spieldaten von Client 1.60.1.70291. Ein Debuff aus einem späteren Patch bleibt stumm, bis die Liste aktualisiert ist oder du ihn mit `/dsound add` ergänzt.
+- Die Debuff-Liste (`Data.lua`) stammt aus den Spieldaten von Client 1.60.1.71309. Manche Debuffs sind dort nicht als bannbar markiert; die lernt DispelSound, sobald es einen außerhalb des Kampfes sieht. Einer, der nur im Kampf auftaucht, bleibt stumm, bis du ihn mit `/dsound add` ergänzt (die Zauber-ID steht im Tooltip, z. B. mit EllesmereUI oder idTip).
 - Das Spiel bricht einen Aura-Sound nach fünf Sekunden ab, eigene Sounddateien also kurz halten.
 
 ### Neue Version veröffentlichen

@@ -31,6 +31,8 @@ local L = {
     OPT_AUTO = "Detect automatically",
     OPT_AUTO_TIP = "Uses the dispel spells your character knows (Paladin: Cleanse = Magic, Poison, Disease; Purify = Poison, Disease). Turn off to pick the types yourself.",
     OPT_TYPE_TIP = "Only used when automatic detection is off.",
+    OPT_LEARN = "Learn missing debuffs",
+    OPT_LEARN_TIP = "Out of combat, looks at the debuffs on you and your group. A dispellable debuff that is not in the list yet is remembered and gets the sound from then on.",
 
     MSG_READY = "active for %s (%d debuffs, %d units).",
     MSG_NO_TYPES = "no dispel spell known yet, so no sound is registered. Learn Purify or Cleanse, or pick the types in the options (/dsound).",
@@ -52,10 +54,13 @@ local L = {
     MSG_STATUS_MANUAL = "manual",
     MSG_STATUS_NONE = "none",
     MSG_STATUS_IDS = "Debuffs in list: %d (game data %s)",
+    MSG_STATUS_LEARNED = "Learned in game: %d (/dsound learned lists them)",
+    MSG_LEARNED = "new debuff learned: %s (%d, %s). It plays the sound from now on.",
+    MSG_LEARNED_NONE = "no debuffs learned yet.",
     MSG_STATUS_UNITS = "Units registered: %d of %d",
     MSG_STATUS_WAIT = "Waiting: registration continues after combat.",
     MSG_STATUS_WORKING = "Registration in progress...",
-    MSG_HELP = "Commands: /dsound (options), test, status, on, off, sound <name||path||fileID>, sounds, ignore <spellID>, add <spellID>",
+    MSG_HELP = "Commands: /dsound (options), test, status, on, off, sound <name||path||fileID>, sounds, ignore <spellID>, add <spellID>, learned",
 }
 
 if GetLocale and GetLocale() == "deDE" then
@@ -88,6 +93,8 @@ if GetLocale and GetLocale() == "deDE" then
         OPT_AUTO = "Automatisch erkennen",
         OPT_AUTO_TIP = "Nutzt die Bannzauber, die dein Charakter kennt (Paladin: Reinigung des Glaubens = Magie, Gift, Krankheit; Läutern = Gift, Krankheit). Ausschalten, um die Arten selbst zu wählen.",
         OPT_TYPE_TIP = "Wird nur verwendet, wenn die automatische Erkennung aus ist.",
+        OPT_LEARN = "Fehlende Debuffs lernen",
+        OPT_LEARN_TIP = "Schaut außerhalb des Kampfes auf die Debuffs bei dir und deiner Gruppe. Ein bannbarer Debuff, der noch nicht in der Liste steht, wird gemerkt und bekommt ab dann den Sound.",
 
         MSG_READY = "aktiv für %s (%d Debuffs, %d Einheiten).",
         MSG_NO_TYPES = "noch kein Bannzauber bekannt, daher ist kein Sound registriert. Lerne Läutern oder Reinigung des Glaubens oder wähle die Arten in den Optionen (/dsound).",
@@ -117,10 +124,13 @@ if GetLocale and GetLocale() == "deDE" then
         MSG_STATUS_MANUAL = "manuell",
         MSG_STATUS_NONE = "keine",
         MSG_STATUS_IDS = "Debuffs in der Liste: %d (Spieldaten %s)",
+        MSG_STATUS_LEARNED = "Im Spiel gelernt: %d (/dsound learned zeigt sie)",
+        MSG_LEARNED = "neuen Debuff gelernt: %s (%d, %s). Er spielt ab jetzt den Sound.",
+        MSG_LEARNED_NONE = "noch keine Debuffs gelernt.",
         MSG_STATUS_UNITS = "Registrierte Einheiten: %d von %d",
         MSG_STATUS_WAIT = "Wartet: Die Registrierung läuft nach dem Kampf weiter.",
         MSG_STATUS_WORKING = "Registrierung läuft...",
-        MSG_HELP = "Befehle: /dsound (Optionen), test, status, on, off, sound <Name||Pfad||DateiID>, sounds, ignore <ZauberID>, add <ZauberID>",
+        MSG_HELP = "Befehle: /dsound (Optionen), test, status, on, off, sound <Name||Pfad||DateiID>, sounds, ignore <ZauberID>, add <ZauberID>, learned",
     }
     for k, v in pairs(de) do L[k] = v end
 end

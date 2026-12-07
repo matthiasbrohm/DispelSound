@@ -89,6 +89,7 @@ function ns.BuildOptions()
                 initializer:SetParentInitializer(auto, Manual)
             end
         end
+        Checkbox("learn", L.OPT_LEARN, L.OPT_LEARN_TIP)
     end
 
     Settings.RegisterAddOnCategory(category)

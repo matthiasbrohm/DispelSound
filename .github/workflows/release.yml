@@ -94,8 +94,11 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" build/*.zip --clobber
           else
+            # Text des Releases: der Abschnitt dieser Version aus CHANGELOG.md
+            awk -v v="## $VERSION" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > build/notes.md
+            if [ -s build/notes.md ]; then NOTES=(--notes-file build/notes.md); else NOTES=(--generate-notes); fi
             gh release create "$TAG" build/*.zip --target "$GITHUB_SHA" \
-              --title "DispelSound $VERSION" --generate-notes
+              --title "DispelSound $VERSION" "${NOTES[@]}"
           fi
 
   # Dieselbe Version zusätzlich zu CurseForge und Wago hochladen (BigWigs-Packager).

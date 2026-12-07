@@ -32,6 +32,7 @@ local function newWorld(opts, keep)
         restr = {}, refuse = false, missing = { [16] = true },
         registry = keep and keep.registry or {}, nextID = keep and keep.nextID or 1,
         addCalls = 0, illegal = 0, lsm = opts.lsm,
+        auras = {}, secret = false, spellbook = opts.spellbook or {},
     }
     DispelSoundDB = keep and keep.db or nil
     SlashCmdList = {}
@@ -57,7 +58,7 @@ local function newWorld(opts, keep)
     GetLocale = function() return opts.locale or "enUS" end
     PlaySoundFile = function(file, channel) W.played[#W.played + 1] = file end
     debugprofilestop = function() W.clock = W.clock + 0.5; return W.clock end
-    issecretvalue = function() return false end
+    issecretvalue = function(v) return W.secret and v ~= nil end
     Enum = {
         UnitAuraSoundTrigger = { Added = 0 },
         AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4 },
@@ -69,6 +70,14 @@ local function newWorld(opts, keep)
     C_Spell = {
         DoesSpellExist = function(id) return not W.missing[id] end,
         GetSpellName = function(id) return "Spell" .. id end,
+        -- mit einem Namen: nur Zauber im Zauberbuch (W.spellbook: Name -> ID)
+        GetSpellInfo = function(x)
+            if type(x) == "string" then
+                local id = W.spellbook[x]
+                return id and { spellID = id, name = x } or nil
+            end
+            return { spellID = x, name = "Spell" .. x }
+        end,
     }
     C_UnitAuras = {
         AddAuraSound = function(trigger, info)
@@ -86,6 +95,12 @@ local function newWorld(opts, keep)
             return id
         end,
         RemoveAuraSound = function(id) W.registry[id] = nil end,
+        GetAuraDataByIndex = function(unit, i, filter)
+            if W.combat then error("Auras cannot be accessed when secret while tainted") end
+            assert(filter == "HARMFUL", "Filter")
+            local list = W.auras[unit]
+            return list and list[i]
+        end,
     }
     if opts.lsm then
         local lsm = {}
@@ -250,7 +265,18 @@ test("Daten: jede Zauber-ID höchstens einmal je Art, Arten vollständig", funct
             seen[id] = true
         end
     end
-    MAGIC, CURSE, DISEASE, POISON = #ns.DEBUFFS.Magic, #ns.DEBUFFS.Curse, #ns.DEBUFFS.Disease, #ns.DEBUFFS.Poison
+    local function n(typ) return #ns.DEBUFFS[typ] + #ns.SEEN[typ] end
+    MAGIC, CURSE, DISEASE, POISON = n("Magic"), n("Curse"), n("Disease"), n("Poison")
+    local all = {}
+    for _, lists in ipairs({ ns.DEBUFFS, ns.SEEN }) do
+        for typ, ids in pairs(lists) do
+            for _, id in ipairs(ids) do
+                check(not all[id], "ID in zwei Listen: " .. id)
+                all[id] = typ
+            end
+        end
+    end
+    equal(all[1283416], "Poison", "Giftiger Stich")
 end)
 
 test("Dateien: alles aus der .toc, alle Sounds und das Icon sind vorhanden", function()
@@ -422,11 +448,63 @@ test("Optionen: Fenster wird aufgebaut, jede Einstellung lässt sich setzen", fu
         end
         if c.init and c.init.click then c.init.click() end
     end
-    check(settings >= 11, "zu wenige Einstellungen: " .. settings)
+    check(settings >= 12, "zu wenige Einstellungen: " .. settings)
     slash("")
     equal(W.opened, 77, "/dsound öffnet die Optionen")
     run(8)
     equal(units(), "player", "unverändert nach dem Durchklicken")
+end)
+
+test("Lernen: unbekannter bannbarer Debuff außerhalb des Kampfes wird gemerkt und angemeldet", function()
+    local ns = login({ known = { [1152] = true } })
+    W.group, W.units.party1 = true, true
+    fire("GROUP_ROSTER_UPDATE"); run(8)
+    local before = registered().party1
+    equal(before, DISEASE + POISON, "Läutern: Gift samt Giftiger Stich")
+    -- Im Kampf: UNIT_AURA wird ignoriert, kein Fehler
+    W.combat = true
+    W.auras.party1 = { { spellId = 777001, dispelName = "Poison", name = "Neues Gift" } }
+    fire("UNIT_AURA", "party1"); run(2)
+    equal(count(ns.db.learned), 0, "nichts im Kampf")
+    -- Kampfende: der Debuff liegt noch, wird gelernt
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED"); run(8)
+    equal(ns.db.learned[777001], "Poison", "gelernt")
+    equal(registered().party1, before + 1, "Gruppe hat den neuen Sound")
+    equal(registered().player, before + 1, "ich auch")
+    check(printedMatch("new debuff learned: Neues Gift"), "Meldung")
+    -- Bekannte, nicht bannbare, geheime und fremde Einheiten werden nicht gelernt
+    W.auras.player = {
+        { spellId = ns.DEBUFFS.Poison[1], dispelName = "Poison", name = "bekannt" },
+        { spellId = 777002, dispelName = nil, name = "nicht bannbar" },
+        { spellId = 777003, dispelName = "Magic", name = "Magie" },
+    }
+    W.auras.nameplate1 = { { spellId = 777004, dispelName = "Curse" } }
+    fire("UNIT_AURA", "player"); fire("UNIT_AURA", "nameplate1"); run(8)
+    equal(count(ns.db.learned), 2, "nur 777001 und 777003")
+    equal(registered().player, before + 1, "Magie gelernt, aber Läutern bannt keine Magie")
+    W.secret = true
+    W.auras.player = { { spellId = 777005, dispelName = "Poison" } }
+    fire("UNIT_AURA", "player"); run(2)
+    W.secret = false
+    check(not ns.db.learned[777005], "geheime Werte werden nicht gelernt")
+    -- Bleibt über das Neuladen, Liste per Befehl, abschaltbar
+    fire("PLAYER_LOGOUT")
+    ns = login({ known = { [1152] = true } }, { db = DispelSoundDB })
+    equal(registered().player, before + 1, "nach dem Neuladen")
+    slash("learned")
+    check(printedMatch("777001 Spell777001"), "/dsound learned")
+    slash("status")
+    check(printedMatch("Learned in game: 2"), "Status")
+    ns.db.learn = false
+    W.auras.player = { { spellId = 777006, dispelName = "Poison" } }
+    fire("UNIT_AURA", "player"); run(2)
+    check(not ns.db.learned[777006], "abgeschaltet")
+end)
+
+test("Reinigung mit anderer Zauber-ID wird über den Namen erkannt", function()
+    login({ known = { [999987] = true }, spellbook = { Spell4987 = 999987 } })
+    equal(registered().player, MAGIC + DISEASE + POISON - 1, "Magie, Krankheit, Gift")
 end)
 
 test("Ohne Aura-Sound-Schnittstelle: Hinweis statt Fehler", function()

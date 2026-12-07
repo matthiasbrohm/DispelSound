@@ -43,6 +43,8 @@ ns.DEFAULTS = {
     types = { Magic = true, Curse = false, Disease = true, Poison = true },
     ignore = {},            -- [spellID] = true: never register
     extra = {},             -- [spellID] = true: always register
+    learn = true,           -- learn missing debuffs out of combat
+    learned = {},           -- [spellID] = dispel type, learned in game
 }
 
 -- Dispel spells per class (WoW Forever) and the debuff types they remove.
@@ -199,6 +201,25 @@ local function SpellKnown(id)
         local ok, known = pcall(IsPlayerSpell, id)
         if ok and known then return true end
     end
+    -- The same spell can carry another ID on this client: look it up by its name
+    -- (C_Spell.GetSpellInfo with a name only finds spells in the spellbook).
+    if C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellInfo then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok and type(name) == "string" and not issecretvalue(name) and name ~= "" then
+            local ok2, spell = pcall(C_Spell.GetSpellInfo, name)
+            local other = ok2 and type(spell) == "table" and spell.spellID
+            if type(other) == "number" and not issecretvalue(other) and other ~= id then
+                if C_SpellBook and C_SpellBook.IsSpellKnown then
+                    local ok3, known = pcall(C_SpellBook.IsSpellKnown, other)
+                    if ok3 and known and not issecretvalue(known) then return true end
+                end
+                if IsPlayerSpell then
+                    local ok3, known = pcall(IsPlayerSpell, other)
+                    if ok3 and known then return true end
+                end
+            end
+        end
+    end
     return false
 end
 
@@ -287,7 +308,11 @@ local function BuildList(types)
     for _, typ in ipairs(TYPES) do
         if types[typ] then
             for _, id in ipairs(ns.DEBUFFS[typ]) do add(id) end
+            for _, id in ipairs(ns.SEEN and ns.SEEN[typ] or {}) do add(id) end
         end
+    end
+    for id, typ in pairs(db.learned) do
+        if types[typ] then add(id) end
     end
     for id in pairs(db.extra) do add(id) end
     table.sort(list)
@@ -528,6 +553,77 @@ function ns.IsWorking()
 end
 
 -------------------------------------------------------------------------------
+-- Learning debuffs the list does not know
+--
+-- Some debuffs are missing from the client's spell tables (the server sends
+-- their data later), so they are not in Data.lua and stay silent. Out of combat
+-- the addon may read auras, so it looks at the watched units then: a debuff of a
+-- dispel type with an unknown spell ID is remembered and registered from then on.
+-- Debuffs that outlast a fight, or are put on outside of one, are caught this way.
+-------------------------------------------------------------------------------
+
+local KNOWN                 -- every spell ID in Data.lua, built on first use
+local TYPE_SET = { Magic = true, Curse = true, Disease = true, Poison = true }
+
+local function Known(id)
+    if not KNOWN then
+        KNOWN = {}
+        for _, lists in ipairs({ ns.DEBUFFS, ns.SEEN or {} }) do
+            for _, ids in pairs(lists) do
+                for _, x in ipairs(ids) do KNOWN[x] = true end
+            end
+        end
+    end
+    return KNOWN[id]
+end
+
+local function Plain(v)
+    return v ~= nil and not issecretvalue(v)
+end
+
+local function Learn(unit)
+    if not db or not db.learn or not db.enabled then return end
+    local get = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not get or not Safe() or not Exists(unit) then return end
+    local changed = false
+    for i = 1, 40 do
+        local ok, aura = pcall(get, unit, i, "HARMFUL")
+        if not ok or type(aura) ~= "table" then break end
+        local id, typ = aura.spellId, aura.dispelName
+        if Plain(id) and Plain(typ) and type(id) == "number" and TYPE_SET[typ]
+            and not Known(id) and not db.learned[id] and not db.extra[id] and not db.ignore[id] then
+            db.learned[id] = typ
+            changed = true
+            local name = aura.name
+            if not Plain(name) or type(name) ~= "string" then name = "?" end
+            Print(L.MSG_LEARNED, name, id, L["TYPE_" .. typ])
+        end
+    end
+    if changed then
+        listRev = listRev + 1
+        ns.Refresh()
+    end
+end
+
+local learnQueue, learnQueued = {}, false
+local function QueueLearn(unit)
+    if not db or not db.learn or InCombatLockdown() then return end
+    learnQueue[unit] = true
+    if learnQueued then return end
+    learnQueued = true
+    C_Timer.After(0.5, function()
+        learnQueued = false
+        local units = learnQueue
+        learnQueue = {}
+        for u in pairs(units) do Learn(u) end
+    end)
+end
+
+local function LearnAll()
+    for _, unit in ipairs(desired.order) do QueueLearn(unit) end
+end
+
+-------------------------------------------------------------------------------
 -- Events
 -------------------------------------------------------------------------------
 
@@ -575,6 +671,11 @@ events:SetScript("OnEvent", function(self, event, ...)
             restricted[kind] = (state ~= inactive) or nil
         end
         if not next(restricted) then Wake() end
+    elseif event == "UNIT_AURA" then
+        local unit = ...
+        if type(unit) == "string" and (unit == "player" or unit:match("^party%d$") or unit:match("^raid%d+$")) then
+            QueueLearn(unit)
+        end
     elseif db then
         if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
             -- Never stay locked on a missed "restriction ended" event: from here on
@@ -582,12 +683,13 @@ events:SetScript("OnEvent", function(self, event, ...)
             for k in pairs(restricted) do restricted[k] = nil end
         end
         Wake()
+        if event == "PLAYER_REGEN_ENABLED" then LearnAll() end
     end
 end)
 
 for _, event in ipairs({
     "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE",
-    "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED",
+    "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "ADDON_RESTRICTION_STATE_CHANGED", "UNIT_AURA",
 }) do
     pcall(events.RegisterEvent, events, event)
 end
@@ -608,6 +710,9 @@ local function Status()
     Print(db.enabled and L.MSG_STATUS_ON or L.MSG_STATUS_OFF)
     Print(L.MSG_STATUS_TYPES, ns.TypeNames(desired.types), db.autoTypes and L.MSG_STATUS_AUTO or L.MSG_STATUS_MANUAL)
     Print(L.MSG_STATUS_IDS, #desired.list, ns.DATA_BUILD)
+    local learned = 0
+    for _ in pairs(db.learned) do learned = learned + 1 end
+    if learned > 0 then Print(L.MSG_STATUS_LEARNED, learned) end
     Print(L.MSG_STATUS_UNITS, CountUnits())
     if worker:IsShown() then
         Print(Safe() and not blocked and L.MSG_STATUS_WORKING or L.MSG_STATUS_WAIT)
@@ -677,6 +782,14 @@ SlashCmdList["DISPELSOUND"] = function(msg)
         ToggleID(db.ignore, arg, L.MSG_IGNORED, L.MSG_UNIGNORED)
     elseif cmd == "add" then
         ToggleID(db.extra, arg, L.MSG_ADDED, L.MSG_REMOVED)
+    elseif cmd == "learned" then
+        local ids = {}
+        for id in pairs(db.learned) do ids[#ids + 1] = id end
+        table.sort(ids)
+        if #ids == 0 then Print(L.MSG_LEARNED_NONE) end
+        for _, id in ipairs(ids) do
+            Print("%d %s (%s)", id, SpellName(id), L["TYPE_" .. db.learned[id]] or db.learned[id])
+        end
     else
         Print(L.MSG_HELP)
     end
